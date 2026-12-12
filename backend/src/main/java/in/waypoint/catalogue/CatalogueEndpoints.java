@@ -22,6 +22,8 @@ class CatalogueEndpoints {
     Catalogue.Results packages(@ModelAttribute Catalogue.Search search) { return catalogue.search(search); }
     @GetMapping("/api/package-categories")
     List<String> categories() { return catalogue.categories(); }
+    @GetMapping("/api/starting-locations")
+    List<String> startingLocations() { return catalogue.startingLocations(); }
     @GetMapping("/api/packages/{slug}")
     Map<String,Object> packageDetail(@PathVariable String slug) { return catalogue.packageBySlug(slug,false); }
 

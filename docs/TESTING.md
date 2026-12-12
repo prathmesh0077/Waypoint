@@ -32,3 +32,7 @@ Final run on 12 December 2026 passed all four Playwright tests, including the 32
 ### Shared sign-in
 
 The two shared sign-in tests initially failed because the legacy admin page still rendered a separate heading and protected admin routes still redirected there. Both passed after sharing the traveller form and using the authenticated role to select the destination. The booking workflow also passed with its traveller return path through registration and sign-in.
+
+### Starting locations
+
+The API regression first failed because package results omitted the new starting-location list. All six PostgreSQL-backed Playwright tests passed after the change. Coverage checks the Sangli default, rejection of an ineligible location, an admin adding and removing Miraj, and the saved choice surviving the package edit in both booking views.

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button, ButtonLink, Icon } from './ui/material'
 import { Load, PhotoImage, useResource } from './shared'
-import { duration, money, reviewPath, travellersFrom, type Destination, type Results, type Trip } from './model'
+import { defaultStartingLocation, duration, money, reviewPath, travellersFrom, type Destination, type Results, type Trip } from './model'
 
 export function TravellerPicker({ value, change }: { value: number; change: (n: number) => void }) {
   return <div className="traveller-picker" role="group" aria-label="Travellers">
@@ -13,16 +13,31 @@ export function TravellerPicker({ value, change }: { value: number; change: (n: 
   </div>
 }
 
-function SearchForm({ initial, count, submit }: {
-  initial?: string; count?: number; submit: (value: string, destination: string, count: number) => void
+export function StartingLocationPicker({ options, value, change, disabled, allowAny }: {
+  options: string[]; value: string; change: (location: string) => void; disabled?: boolean; allowAny?: boolean
+}) {
+  return <label>Starting location
+    <select value={value} disabled={disabled} onChange={(event) => change(event.target.value)}>
+      {allowAny && <option value="">Any starting location</option>}
+      {options.map((option) => <option key={option}>{option}</option>)}
+    </select>
+  </label>
+}
+
+function SearchForm({ initial, count, initialLocation = defaultStartingLocation, submit }: {
+  initial?: string; count?: number; initialLocation?: string
+  submit: (value: string, destination: string, count: number, startingLocation: string) => void
 }) {
   const [value, setValue] = useState(initial ?? '')
   const [selected, setSelected] = useState('')
   const [travellers, setTravellers] = useState(count ?? 1)
+  const [startingLocation, setStartingLocation] = useState(initialLocation)
   const [open, setOpen] = useState(false)
   const [index, setIndex] = useState(-1)
   const id = useId()
   const resource = useResource<Destination[]>(open ? '/destinations?' + new URLSearchParams({q:value}) : null)
+  const locations = useResource<string[]>('/starting-locations')
+  const options = [...new Set([...(locations.data ?? []), startingLocation].filter(Boolean))]
   const suggestions = resource.data ?? []
   function pick(destination: Destination) {
     setValue(destination.name); setSelected(destination.slug); setOpen(false); setIndex(-1)
@@ -30,9 +45,10 @@ function SearchForm({ initial, count, submit }: {
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     setOpen(false)
-    submit(value.trim(), selected, travellers)
+    submit(value.trim(), selected, travellers, startingLocation)
   }
   return <form className="search-panel" onSubmit={onSubmit} role="search" aria-label="Find travel packages">
+    <StartingLocationPicker options={options} value={startingLocation} change={setStartingLocation} allowAny />
     <div className="destination-search">
       <label htmlFor={id}>Destination</label>
       <div className="destination-input"><Icon name="search" /><input id={id} placeholder="Where would you like to go?"
@@ -66,10 +82,14 @@ function SearchForm({ initial, count, submit }: {
   </form>
 }
 
-export function TripCard({ trip, count }: { trip: Trip; count?: number }) {
+export function TripCard({ trip, count, startingLocation }: { trip: Trip; count?: number; startingLocation?: string }) {
   const eligible = count === undefined || count >= trip.minimum
+  const detailParams = new URLSearchParams()
+  if (count) detailParams.set('travellers',String(count))
+  if (startingLocation) detailParams.set('startingLocation',startingLocation)
+  const detailPath = '/packages/' + trip.slug + (detailParams.size ? '?' + detailParams : '')
   return <article className="trip-card">
-    <Link className="trip-photo" to={'/packages/' + trip.slug + (count ? '?travellers=' + count : '')} aria-label={trip.name}>
+    <Link className="trip-photo" to={detailPath} aria-label={trip.name}>
       <PhotoImage src={trip.imageUrl} alt="" />
     </Link>
     <div className="trip-content">
@@ -82,8 +102,8 @@ export function TripCard({ trip, count }: { trip: Trip; count?: number }) {
         {count !== undefined && eligible && <span className="group-total">{money(trip.price * count)} total</span>}
       </p>
       <div className="actions">
-        <ButtonLink to={'/packages/' + trip.slug + (count ? '?travellers=' + count : '')} variant="text">View details</ButtonLink>
-        {eligible ? <ButtonLink to={reviewPath(trip.slug,count ?? trip.minimum)} variant="filled">Book now</ButtonLink>
+        <ButtonLink to={detailPath} variant="text">View details</ButtonLink>
+        {eligible ? <ButtonLink to={reviewPath(trip.slug,count ?? trip.minimum,startingLocation)} variant="filled">Book now</ButtonLink>
           : <span className="meta">Increase group size to book</span>}
       </div>
     </div>
@@ -126,8 +146,9 @@ export function Home() {
         <h1 id="hero-title">Somewhere worth going.</h1>
       </div>
       <PhotoImage src="/images/amba-ghat.webp" alt="Sunlit green hills at Amba Ghat in the Western Ghats" eager className="hero-image" sizes="(max-width: 1440px) 100vw, 1440px" />
-      <div className="hero-search"><SearchForm submit={(value, destination, travellers) => {
+      <div className="hero-search"><SearchForm submit={(value, destination, travellers, startingLocation) => {
         const query = new URLSearchParams({travellers: String(travellers)})
+        if (startingLocation) query.set('startingLocation',startingLocation)
         if (destination) query.set('destination',destination)
         else if (value) query.set('q',value)
         navigate('/packages?' + query)
@@ -218,6 +239,7 @@ export function Packages() {
   const dialog = useRef<HTMLDialogElement>(null)
   const selected = destinations.data?.find((d) => d.slug === params.get('destination'))
   const count = params.has('travellers') ? travellersFrom(params) : undefined
+  const startingLocation = params.get('startingLocation') ?? ''
   function update(change: (next: URLSearchParams) => void, resetPage = true) {
     const next = new URLSearchParams(params)
     if (resetPage) next.delete('page')
@@ -229,13 +251,14 @@ export function Packages() {
       const value = form.get(key)?.toString()
       if (value) next.set(key, value); else next.delete(key)
     })); dialog.current?.close() },
-    clear: () => { update((next) => filterKeys.forEach((key) => next.delete(key))); dialog.current?.close() },
+    clear: () => { update((next) => [...filterKeys,'startingLocation'].forEach((key) => next.delete(key))); dialog.current?.close() },
   }
   return <div className="container section page">
     <h1>{selected ? `Trips to ${selected.name}` : 'Find a travel package'}</h1>
     <SearchForm key={query + selected?.name} initial={selected?.name ?? params.get('q') ?? ''} count={count}
-      submit={(value, destination, travellers) => update((next) => {
+      initialLocation={startingLocation} submit={(value, destination, travellers, location) => update((next) => {
         next.delete('destination'); next.delete('q')
+        if (location) next.set('startingLocation',location); else next.delete('startingLocation')
         if (destination || (selected && value === selected.name)) next.set('destination',destination || selected!.slug)
         else if (value) next.set('q',value)
         next.set('travellers', String(travellers))
@@ -270,7 +293,9 @@ export function Packages() {
             <p>{count === 1 ? 'Packages may require two or more travellers. Try clearing the group size to browse all packages.' : 'Try a different destination or remove a filter.'}</p>
             <Button variant="filled" onClick={() => setParams({})}>Clear search and filters</Button>
           </div>}
-          <div className="trip-grid results-grid">{trips.data?.items.map((trip) => <TripCard key={trip.id} trip={trip} count={count} />)}</div>
+          <div className="trip-grid results-grid">{trips.data?.items.map((trip) =>
+            <TripCard key={trip.id} trip={trip} count={count}
+              startingLocation={trip.startingLocations.find((location) => location.toLowerCase() === startingLocation.toLowerCase())} />)}</div>
           {trips.data && trips.data.total > 12 && <div className="actions pagination">
             <Button variant="outlined" disabled={trips.data.page === 0}
               onClick={() => update((next) => next.set('page',String(trips.data!.page-1)),false)}>Previous page</Button>
@@ -287,8 +312,11 @@ function ContentSection({ title, children }: { title: string; children: ReactNod
   return <section className="detail-section"><h2>{title}</h2>{children}</section>
 }
 
-function TripDetails({ trip, initial }: { trip: Trip; initial?: number }) {
+function TripDetails({ trip, initial, initialLocation }: { trip: Trip; initial?: number; initialLocation: string | null }) {
   const [count, setCount] = useState(initial ?? trip.minimum)
+  const [startingLocation, setStartingLocation] = useState(
+    trip.startingLocations.find((option) => option === initialLocation) ?? trip.startingLocations[0],
+  )
   const eligible = count >= trip.minimum
   return <div className="container section page">
     <nav className="breadcrumb" aria-label="Breadcrumb"><Link to="/packages">Packages</Link><Icon name="chevron_right" />{trip.destination}</nav>
@@ -311,10 +339,11 @@ function TripDetails({ trip, initial }: { trip: Trip; initial?: number }) {
       <aside className="booking-summary">
         <p className="price"><strong>{money(trip.price)}</strong> per person</p>
         <p>Minimum {trip.minimum} travellers</p>
+        <StartingLocationPicker options={trip.startingLocations} value={startingLocation} change={setStartingLocation} />
         <TravellerPicker value={count} change={setCount} />
         {!eligible && <p className="notice">This package requires at least {trip.minimum} travellers.</p>}
         <div className="booking-action"><p>Total <strong>{money(trip.price * count)}</strong></p>
-          {eligible ? <ButtonLink variant="filled" to={reviewPath(trip.slug,count)}>Book now</ButtonLink> : <Button disabled>Book now</Button>}
+          {eligible ? <ButtonLink variant="filled" to={reviewPath(trip.slug,count,startingLocation)}>Book now</ButtonLink> : <Button disabled>Book now</Button>}
         </div>
       </aside>
     </div>
@@ -325,5 +354,6 @@ export function PackageDetail() {
   const { slug } = useParams()
   const [params] = useSearchParams()
   const trip = useResource<Trip>('/packages/' + encodeURIComponent(slug ?? ''))
-  return <Load resource={trip}>{trip.data && <TripDetails key={slug} trip={trip.data} initial={params.has('travellers') ? travellersFrom(params) : undefined} />}</Load>
+  return <Load resource={trip}>{trip.data && <TripDetails key={slug} trip={trip.data}
+    initial={params.has('travellers') ? travellersFrom(params) : undefined} initialLocation={params.get('startingLocation')} />}</Load>
 }

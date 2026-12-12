@@ -55,7 +55,7 @@ class HttpSecurityConfiguration {
             .authorizeHttpRequests(routes -> routes
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.GET, "/media/*").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/destinations", "/api/destinations/*",
+                .requestMatchers(HttpMethod.GET, "/api/destinations", "/api/destinations/*", "/api/starting-locations",
                     "/api/package-categories", "/api/packages", "/api/packages/*", "/api/packages/*/availability").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                     "/api/admin/login").permitAll()

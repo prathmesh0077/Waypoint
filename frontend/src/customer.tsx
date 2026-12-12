@@ -4,7 +4,7 @@ import { api, ApiProblem } from './lib/api'
 import { Button, ButtonLink, Icon } from './ui/material'
 import { ErrorNotice, json, Load, PhotoImage, StatusLabel, useResource } from './shared'
 import { useSession } from './session'
-import { TravellerPicker } from './discovery'
+import { StartingLocationPicker, TravellerPicker } from './discovery'
 import { date, money, travellersFrom, type Account, type Booking, type Payment } from './model'
 
 export function Login({ register = false }: { register?: boolean }) {
@@ -47,32 +47,45 @@ export function Login({ register = false }: { register?: boolean }) {
   </div></div>
 }
 
-type Review = { packageName: string; destination: string; travellers: number; price: number; total: number; terms?: string }
+type Review = {
+  packageName: string; destination: string; travellers: number; price: number; total: number; terms?: string
+  startingLocations: string[]
+}
 
 export function ReviewBooking() {
   const [params] = useSearchParams()
   const slug = params.get('slug') ?? ''
   const [count, setCount] = useState(travellersFrom(params))
+  const [selectedLocation, setSelectedLocation] = useState(params.get('startingLocation'))
   const { account } = useSession()
   const quote = useResource<Review>(slug ? '/bookings/review?' + new URLSearchParams({slug,travellers:String(count)}) : null)
+  const options = quote.data?.startingLocations ?? []
+  const startingLocation = selectedLocation && options.includes(selectedLocation) ? selectedLocation : options[0]
+  const backParams = new URLSearchParams({ travellers: String(count) })
+  if (startingLocation) backParams.set('startingLocation',startingLocation)
   const [error,setError] = useState<string>()
   const [pending,setPending] = useState(false)
   const key = useRef<string | null>(null)
   const navigate = useNavigate()
   async function create() {
-    if (!quote.data || pending) return
+    if (!quote.data || !startingLocation || pending) return
     setPending(true); setError(undefined)
     try {
       if (!key.current) key.current = crypto.randomUUID()
-      const booking = await api<Booking>('/bookings',json('POST',{slug,travellers:count,expectedPrice:quote.data.price,idempotencyKey:key.current}))
+      const booking = await api<Booking>('/bookings',json('POST',{
+        slug, travellers: count, startingLocation, expectedPrice: quote.data.price, idempotencyKey: key.current,
+      }))
       navigate('/bookings/' + booking.reference,{replace:true})
     } catch (reason) {
       setError((reason as Error).message)
-      if (reason instanceof ApiProblem && reason.code === 'PRICE_CHANGED') quote.refresh()
+      if (reason instanceof ApiProblem && ['PRICE_CHANGED','STARTING_LOCATION_UNAVAILABLE'].includes(reason.code)) {
+        key.current = null
+        quote.refresh()
+      }
     } finally { setPending(false) }
   }
   return <div className="container section page"><div className="narrow">
-    <Link to={slug ? '/packages/' + slug : '/packages'}>Back to package</Link>
+    <Link to={slug ? '/packages/' + slug + '?' + backParams : '/packages'}>Back to package</Link>
     <h1>Review your booking</h1>
     <TravellerPicker value={count} change={(value) => {
       if (pending) return
@@ -81,6 +94,13 @@ export function ReviewBooking() {
     <Load resource={quote}>
       {quote.data && <>
         <h2>{quote.data.packageName}</h2><p>{quote.data.destination}</p>
+        {selectedLocation && !options.includes(selectedLocation) &&
+          <p className="notice">Your previous starting location is unavailable. Check the available options.</p>}
+        <StartingLocationPicker options={options} value={startingLocation} disabled={pending} change={(value) => {
+          key.current = null
+          setSelectedLocation(value)
+          setError(undefined)
+        }} />
         <dl className="facts"><div><dt>Traveller</dt><dd>{account?.displayName}</dd></div>
           <div><dt>Email</dt><dd>{account?.email}</dd></div>
           <div><dt>Price per person</dt><dd>{money(quote.data.price)}</dd></div>
@@ -106,6 +126,7 @@ export function BookingList() {
         <PhotoImage src={item.imageUrl} alt="" />
         <div><h2><Link to={'/bookings/' + item.reference}>{item.packageName}</Link></h2>
           <p>{item.destination} · {item.travellers} travellers · {money(item.total)}</p>
+          {item.startingLocation && <p className="meta">Starts in {item.startingLocation}</p>}
           <p className="meta">{item.reference} · {date(item.createdAt)}</p></div>
         <StatusLabel status={item.status} />
       </article>)}</div>
@@ -120,6 +141,7 @@ export function BookingFacts({ booking }: { booking: Booking }) {
     <div><dt>Customer</dt><dd>{booking.customerName}</dd></div>
     <div><dt>Email</dt><dd>{booking.customerEmail}</dd></div>
     <div><dt>Travellers</dt><dd>{booking.travellers}</dd></div>
+    {booking.startingLocation && <div><dt>Starting location</dt><dd>{booking.startingLocation}</dd></div>}
     <div><dt>Price per person</dt><dd>{money(booking.price)}</dd></div>
     <div className="fact-total"><dt>Total</dt><dd>{money(booking.total)}</dd></div>
   </dl>

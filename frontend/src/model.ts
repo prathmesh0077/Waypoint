@@ -10,12 +10,14 @@ export type Trip = {
   imageUrl?: string; imageAlt?: string; coverId?: string; meals?: string; accommodation?: string; transportation?: string
   instructions?: string; cancellation?: string; highlights: string[]; exclusions: string[]; inclusions: string[]
   itinerary: string[]; gallery: Photo[]; galleryIds: string[]; featured: boolean; published: boolean; archived: boolean
+  startingLocations: string[]
 }
 export type Results = { items: Trip[]; total: number; page: number }
 export type Status = 'PENDING_PAYMENT' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
 export type Payment = { reference: string; url?: string; prefilled: boolean }
 export type Booking = {
   reference: string; packageName: string; destination: string; travellers: number; price: number; total: number
+  startingLocation?: string
   status: Status; reason?: string; terms?: string; createdAt: string; customerName: string; customerEmail: string
   imageUrl?: string; imageAlt?: string; payment?: Payment; transactionReference?: string; notes?: string; verifiedAt?: string
   history?: { newStatus: Status; changedBy: string; reason?: string; createdAt: string }[]
@@ -36,6 +38,9 @@ export const travellersFrom = (params: URLSearchParams) => {
   const count = Number(params.get('travellers'))
   return Number.isSafeInteger(count) && count > 0 && count <= 2147483647 ? count : 1
 }
-export function reviewPath(slug: string, travellers: number) {
-  return '/book?' + new URLSearchParams({ slug, travellers: String(travellers) })
+export const defaultStartingLocation = 'Sangli'
+export function reviewPath(slug: string, travellers: number, startingLocation?: string) {
+  const params = new URLSearchParams({ slug, travellers: String(travellers) })
+  if (startingLocation) params.set('startingLocation', startingLocation)
+  return '/book?' + params
 }

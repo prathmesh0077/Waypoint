@@ -86,7 +86,7 @@ test('traveller books, opens the form and sees admin confirmation', async ({ bro
   await expect(page.getByText('Booking confirmed',{exact:true})).toBeVisible()
 })
 
-test('admin adds a destination, uploads a photo and publishes, updates and unpublishes a package', async ({ page }) => {
+test('admin manages a package and eligible starting locations while bookings retain their choice', async ({ page, browser }) => {
   const slug = `test-trip-${Date.now()}`
   const name = `Test package ${slug}`
   await signInAdmin(page)
@@ -104,6 +104,9 @@ test('admin adds a destination, uploads a photo and publishes, updates and unpub
   await page.getByLabel('Short summary').fill('A test package.')
   await page.getByLabel('Description',{exact:true}).fill('A test package description.')
   await page.getByLabel('Price per person (₹)').fill('100')
+  await expect(page.getByLabel('Starting location 1', { exact: true })).toHaveValue('Sangli')
+  await page.getByRole('button', { name: 'Add starting location' }).click()
+  await page.getByLabel('Starting location 2', { exact: true }).fill('Miraj')
   await page.getByLabel('Cover photo').setInputFiles({
     name:'test.png',mimeType:'image/png',
     buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK2QAAAAASUVORK5CYII=','base64'),
@@ -117,14 +120,39 @@ test('admin adds a destination, uploads a photo and publishes, updates and unpub
   await expect(page.getByRole('link',{name})).toBeVisible()
   await page.goto('/packages/' + slug)
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
+  const travellerContext = await browser.newContext()
+  const traveller = await travellerContext.newPage()
+  await traveller.goto('/packages?startingLocation=Miraj')
+  await traveller.getByRole('article').filter({hasText:name}).getByRole('link',{name:'View details'}).click()
+  await expect(traveller.getByRole('combobox',{name:'Starting location'})).toHaveValue('Miraj')
+  await traveller.getByRole('link',{name:'Book now',exact:true}).click()
+  await traveller.getByRole('link',{name:'Create an account'}).click()
+  await traveller.getByLabel('Full name').fill('Starting location traveller')
+  await traveller.getByLabel('Email').fill(`starting-location-${Date.now()}@waypoint.test`)
+  await traveller.getByLabel('Password').fill('Traveller-test-26!')
+  await traveller.getByRole('button',{name:'Create account'}).click()
+  const reviewLocation = traveller.getByRole('combobox',{name:'Starting location'})
+  await expect(reviewLocation).toHaveValue('Miraj')
+  await reviewLocation.selectOption('Sangli')
+  await reviewLocation.selectOption('Miraj')
+  await traveller.getByRole('button',{name:'Save booking and continue'}).click()
+  await expect(traveller.getByText('Miraj',{exact:true})).toBeVisible()
+  const reference = traveller.url().split('/').at(-1)
   await page.goto('/admin/packages')
   await page.getByRole('link',{name}).click()
   await screenshot(page,'admin-package-editor')
   await page.getByLabel('Price per person (₹)').fill('125')
+  await page.getByRole('button',{name:'Remove eligible starting locations item 2'}).click()
   await page.getByRole('button',{name:'Save package'}).click()
   await expect(page.getByRole('link',{name})).toBeVisible()
   await page.goto('/packages/'+slug)
   await expect(page.getByText('₹125',{exact:true})).toBeVisible()
+  await expect(page.getByRole('option',{name:'Miraj'})).toHaveCount(0)
+  await page.goto('/admin/bookings/'+reference)
+  await expect(page.getByText('Miraj',{exact:true})).toBeVisible()
+  await traveller.reload()
+  await expect(traveller.getByText('Miraj',{exact:true})).toBeVisible()
+  await travellerContext.close()
   await page.goto('/admin/packages')
   await page.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Unpublish'}).click()
   await expect(page.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Publish',exact:true})).toBeVisible()

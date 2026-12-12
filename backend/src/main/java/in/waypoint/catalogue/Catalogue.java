@@ -32,11 +32,12 @@ public class Catalogue {
         @Size(max=50) List<@NotBlank @Size(max=1000) String> inclusions,
         @Size(max=50) List<@NotBlank @Size(max=1000) String> exclusions,
         @Size(max=50) List<@NotBlank @Size(max=1000) String> itinerary,
-        @Size(max=12) List<@NotNull UUID> gallery, boolean published, boolean featured) {}
+        @Size(max=12) List<@NotNull UUID> gallery, boolean published, boolean featured,
+        @Size(min=1,max=20) List<@NotBlank @Size(max=120) String> startingLocations) {}
 
     public record Search(String q, String destination, Integer travellers, BigDecimal minPrice, BigDecimal maxPrice,
                          Integer days, String category, Boolean meals, Boolean accommodation, Boolean transportation,
-                         Boolean featured, String sort, Integer page) {}
+                         Boolean featured, String sort, Integer page, String startingLocation) {}
     public record Results(List<Map<String,Object>> items, long total, int page) {}
 
     private static final String DESTINATIONS = """
@@ -53,6 +54,7 @@ public class Catalogue {
                coalesce(m.alt,d.seed_alt) AS "imageAlt",coalesce(p.cover_id,d.cover_id) AS "snapshotCoverId",
                (m.id IS NULL AND d.seed_image IS NOT NULL) AS "seedImage",
                p.highlights::text,p.inclusions::text,p.exclusions::text,p.itinerary::text,
+               p.starting_locations::text AS "startingLocations",
                to_json(p.gallery)::text AS "galleryIds",
                coalesce((SELECT jsonb_agg(jsonb_build_object('url','/media/' || g.storage_key,'alt',g.alt) ORDER BY u.position)
                          FROM unnest(p.gallery) WITH ORDINALITY AS u(id,position) JOIN media_assets g ON g.id=u.id), '[]')::text AS gallery
@@ -95,6 +97,10 @@ public class Catalogue {
             AND (strpos(lower(d.name),lower(:q)) > 0 OR strpos(lower(p.name),lower(:q)) > 0
                  OR strpos(lower(p.summary),lower(:q)) > 0)
             AND (:destination = '' OR d.slug=:destination)
+            AND (:startingLocation = '' OR EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(p.starting_locations) AS start(location)
+                WHERE lower(start.location)=lower(:startingLocation)
+            ))
             AND p.minimum <= :travellers AND p.price >= :minPrice AND p.price <= :maxPrice
             AND (:days = 0 OR p.days=:days) AND (:category = '' OR p.category=:category)
             AND (NOT :meals OR nullif(btrim(p.meals),'') IS NOT NULL)
@@ -104,6 +110,7 @@ public class Catalogue {
             """;
         Map<String,Object> args = Map.ofEntries(
             Map.entry("q", empty(s.q())), Map.entry("destination",empty(s.destination())),
+            Map.entry("startingLocation",empty(s.startingLocation())),
             Map.entry("travellers",Objects.requireNonNullElse(s.travellers(), Integer.MAX_VALUE)),
             Map.entry("minPrice",Objects.requireNonNullElse(s.minPrice(),BigDecimal.ZERO)),
             Map.entry("maxPrice",Objects.requireNonNullElse(s.maxPrice(),new BigDecimal("9999999999.99"))),
@@ -126,6 +133,16 @@ public class Catalogue {
 
     public List<String> categories() {
         return db.sql("SELECT DISTINCT p.category " + PACKAGE_FROM + " WHERE " + PUBLIC + " ORDER BY p.category")
+            .query(String.class).list();
+    }
+
+    public List<String> startingLocations() {
+        return db.sql("""
+            SELECT DISTINCT ON (lower(start.location)) start.location
+            """ + PACKAGE_FROM + """
+            CROSS JOIN LATERAL jsonb_array_elements_text(p.starting_locations) AS start(location)
+            WHERE
+            """ + PUBLIC + " ORDER BY lower(start.location), start.location")
             .query(String.class).list();
     }
 
@@ -173,6 +190,12 @@ public class Catalogue {
 
     public UUID savePackage(UUID id, PackageInput input) {
         if (input.nights() > input.days()) throw invalid("Nights cannot exceed days.");
+        List<String> locations = input.startingLocations() == null ? null
+            : input.startingLocations().stream().map(String::strip).toList();
+        if (locations != null && locations.stream().map(location -> location.toLowerCase(Locale.ROOT))
+                .distinct().count() != locations.size()) {
+            throw invalid("Enter each starting location only once.");
+        }
         List<UUID> gallery = Objects.requireNonNullElse(input.gallery(), List.of());
         for (UUID image : gallery) {
             if (!db.sql("SELECT EXISTS(SELECT 1 FROM media_assets WHERE id=:id)").param("id",image).query(Boolean.class).single()) {
@@ -183,18 +206,22 @@ public class Catalogue {
             :destinationId,:name,:slug,:category,:summary,:description,:coverId,:price,:minimum,:days,:nights,
             :meals,:accommodation,:transportation,:instructions,:cancellation,CAST(:highlightsJson AS jsonb),
             CAST(:inclusionsJson AS jsonb),CAST(:exclusionsJson AS jsonb),CAST(:itineraryJson AS jsonb),
-            CAST(:galleryArray AS uuid[]),:published,:featured
+            CAST(:galleryArray AS uuid[]),:published,:featured,
             """;
+        String startingLocations = id == null
+            ? "coalesce(CAST(:startingLocations AS jsonb), '[\"Sangli\"]'::jsonb)"
+            : "coalesce(CAST(:startingLocations AS jsonb), starting_locations)";
         try {
             var statement = db.sql(id == null ? """
                 INSERT INTO packages(destination_id,name,slug,category,summary,description,cover_id,price,minimum,days,nights,
-                  meals,accommodation,transportation,instructions,cancellation,highlights,inclusions,exclusions,itinerary,gallery,published,featured)
-                VALUES (""" + values + ") RETURNING id" : """
+                  meals,accommodation,transportation,instructions,cancellation,highlights,inclusions,exclusions,itinerary,gallery,published,featured,starting_locations)
+                VALUES (""" + values + startingLocations + ") RETURNING id" : """
                 UPDATE packages SET (destination_id,name,slug,category,summary,description,cover_id,price,minimum,days,nights,
-                  meals,accommodation,transportation,instructions,cancellation,highlights,inclusions,exclusions,itinerary,gallery,published,featured)
-                = (""" + values + "), updated_at=now() WHERE id=:id RETURNING id")
+                  meals,accommodation,transportation,instructions,cancellation,highlights,inclusions,exclusions,itinerary,gallery,published,featured,starting_locations)
+                = (""" + values + startingLocations + "), updated_at=now() WHERE id=:id RETURNING id")
                 .params(packageParameters(input)).param("highlightsJson",encode(input.highlights())).param("inclusionsJson",encode(input.inclusions()))
                 .param("exclusionsJson",encode(input.exclusions())).param("itineraryJson",encode(input.itinerary()))
+                .param("startingLocations",locations == null ? null : encode(locations))
                 .param("galleryArray","{" + String.join(",",gallery.stream().map(UUID::toString).toList()) + "}");
             if (id != null) statement.param("id",id);
             return statement.query(UUID.class).optional().orElseThrow(Catalogue::missing);
@@ -258,7 +285,7 @@ public class Catalogue {
 
     private Map<String,Object> unpack(Map<String,Object> row) {
         var result = new LinkedHashMap<String,Object>(row);
-        for (String field : List.of("highlights","inclusions","exclusions","itinerary","gallery","galleryIds")) {
+        for (String field : List.of("highlights","inclusions","exclusions","itinerary","gallery","galleryIds","startingLocations")) {
             try { result.put(field,json.readTree((String) row.get(field))); }
             catch (JsonProcessingException failure) { throw new IllegalStateException(failure); }
         }

@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from './lib/api'
 import { BookingFacts } from './customer'
-import { date, duration, labels, money, type Booking, type Destination, type Status, type Trip } from './model'
+import { date, defaultStartingLocation, duration, labels, money, type Booking, type Destination, type Status, type Trip } from './model'
 import { ErrorNotice, json, Load, PhotoImage, StatusLabel, useResource } from './shared'
 import { Button, ButtonLink, Icon } from './ui/material'
 
@@ -138,17 +138,20 @@ function MediaInput({ label, image, onUpload, onRemove }: {
   </div>
 }
 
-function RepeatField({ label, name, initial }: { label: string; name: string; initial?: string[] }) {
+function RepeatField({ label, name, initial, itemLabel, limit = 50, maxLength = 1000, help }: {
+  label: string; name: string; initial?: string[]; itemLabel?: string; limit?: number; maxLength?: number; help?: string
+}) {
   const nextId = useRef(initial?.length ?? 0)
   const [items,setItems] = useState(() => initial?.map((value,id) => ({id,value})) ?? [])
   return <fieldset className="repeat"><legend>{label}</legend>
+    {help && <p className="meta">{help}</p>}
     {items.map((item,i) => <div key={item.id} className="repeat-row">
-      <label><span className="sr-only">{label} {i+1}</span><input name={name} defaultValue={item.value} maxLength={1000} /></label>
+      <label><span className="sr-only">{itemLabel ?? label} {i+1}</span><input name={name} defaultValue={item.value} maxLength={maxLength} /></label>
       <Button variant="icon" aria-label={`Remove ${label.toLowerCase()} item ${i+1}`} onClick={() => setItems(items.filter(({id}) => id !== item.id))}><Icon name="remove_circle" /></Button>
     </div>)}
-    <Button variant="text" disabled={items.length >= 50} onClick={() => {
+    <Button variant="text" disabled={items.length >= limit} onClick={() => {
       const id = nextId.current++; setItems([...items,{id,value:''}])
-    }}><Icon name="add" slot="icon" />Add item</Button>
+    }}><Icon name="add" slot="icon" />{itemLabel ? 'Add ' + itemLabel.toLowerCase() : 'Add item'}</Button>
   </fieldset>
 }
 
@@ -166,8 +169,14 @@ function PackageForm({ trip, destinations }: { trip?: Trip; destinations: Destin
       ...rest, price:Number(rest.price), minimum:Number(rest.minimum), days:Number(rest.days), nights:Number(rest.nights),
       published:form.has('published'), featured:form.has('featured'), coverId:cover?.id, gallery:gallery.map((photo) => photo.id),
     }
-    for (const name of ['highlights','inclusions','exclusions','itinerary']) {
+    for (const name of ['highlights','inclusions','exclusions','itinerary','startingLocations']) {
       payload[name] = form.getAll(name).map((value) => String(value).trim()).filter(Boolean)
+    }
+    const locations = payload.startingLocations as string[]
+    if (locations.length === 0 || new Set(locations.map((location) => location.toLowerCase())).size !== locations.length) {
+      setError(locations.length === 0 ? 'Add at least one starting location.' : 'Enter each starting location only once.')
+      setBusy(false)
+      return
     }
     if (Number(rest.nights) > Number(rest.days)) { setError('Nights cannot exceed days.'); setBusy(false); return }
     try {
@@ -194,6 +203,9 @@ function PackageForm({ trip, destinations }: { trip?: Trip; destinations: Destin
       <label>Days<input name="days" type="number" required min="1" max="365" defaultValue={trip?.days ?? 1} /></label>
       <label>Nights<input name="nights" type="number" required min="0" max="365" defaultValue={trip?.nights ?? 0} /></label>
     </div></fieldset>
+    <RepeatField label="Eligible starting locations" name="startingLocations" itemLabel="Starting location"
+      initial={trip?.startingLocations ?? [defaultStartingLocation]} limit={20} maxLength={120}
+      help="Travellers can choose any location below. The first location is selected by default." />
     <fieldset><legend>Media</legend>
       <MediaInput label="Cover photo" image={cover} onUpload={setCover} onRemove={cover ? () => setCover(undefined) : undefined} />
       {!cover && <p className="meta">The destination photo is used when the package has no cover.</p>}

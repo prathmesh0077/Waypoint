@@ -1,5 +1,6 @@
 package in.waypoint.booking;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import in.waypoint.catalogue.Catalogue;
 import in.waypoint.common.ApiFailure;
 import jakarta.validation.constraints.*;
@@ -13,14 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class Bookings {
     record Create(@NotBlank @Size(max=140) String slug, @Min(1) int travellers,
-                  @NotNull @Positive BigDecimal expectedPrice, @NotNull UUID idempotencyKey) {}
+                  @NotNull @Positive BigDecimal expectedPrice, @NotNull UUID idempotencyKey,
+                  @Size(max=120) String startingLocation) {}
     record Change(@NotBlank String status, boolean verified, @Size(max=150) String transactionReference,
                   @Size(max=2000) String notes, @Size(max=1000) String reason) {}
-    record Review(String slug, String packageName, String destination, int travellers, BigDecimal price, BigDecimal total, String terms) {}
+    record Review(String slug, String packageName, String destination, int travellers,
+                  BigDecimal price, BigDecimal total, String terms, List<String> startingLocations) {}
 
     private static final String COLUMNS = """
         id,reference,package_id AS "packageId",destination_id AS "destinationId",package_name AS "packageName",
-        destination_name AS destination,image_url AS "imageUrl",image_alt AS "imageAlt",terms,
+        destination_name AS destination,starting_location AS "startingLocation",image_url AS "imageUrl",image_alt AS "imageAlt",terms,
         customer_name AS "customerName",customer_email AS "customerEmail",travellers,price,total,status,reason,
         created_at AS "createdAt",updated_at AS "updatedAt"
         """;
@@ -45,8 +48,10 @@ class Bookings {
         int minimum = (int) trip.get("minimum");
         if (travellers < minimum) throw bad("This package requires at least " + minimum + " travellers.");
         BigDecimal price = (BigDecimal) trip.get("price");
+        var locations = new ArrayList<String>();
+        for (var location : (JsonNode) trip.get("startingLocations")) locations.add(location.asText());
         return new Review((String) trip.get("slug"),(String) trip.get("name"),(String) trip.get("destination"),
-            travellers,price,BookingRules.total(price,travellers),(String) trip.get("cancellation"));
+            travellers,price,BookingRules.total(price,travellers),(String) trip.get("cancellation"),List.copyOf(locations));
     }
 
     @Transactional
@@ -59,23 +64,32 @@ class Bookings {
 
         var trip = catalogue.packageBySlug(input.slug(),true);
         var review = review(trip,input.travellers());
+        String startingLocation = selectStartingLocation(review.startingLocations(), input.startingLocation());
         if (review.price().compareTo(input.expectedPrice()) != 0) {
             throw new ApiFailure(HttpStatus.CONFLICT,"PRICE_CHANGED","The package price changed. Review the new total before proceeding.");
         }
         String reference = "WP-" + UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase(Locale.ROOT);
         var saved = db.sql("""
             INSERT INTO bookings(reference,user_id,package_id,destination_id,package_name,destination_name,
-              image_url,image_alt,cover_id,terms,customer_name,customer_email,travellers,price,total,status,idempotency_key)
-            SELECT :reference,id,:packageId,:destinationId,:name,:destination,:imageUrl,:imageAlt,:coverId,:terms,
+              starting_location,image_url,image_alt,cover_id,terms,customer_name,customer_email,travellers,price,total,status,idempotency_key)
+            SELECT :reference,id,:packageId,:destinationId,:name,:destination,:startingLocation,:imageUrl,:imageAlt,:coverId,:terms,
               display_name,email,:travellers,:price,:total,'PENDING_PAYMENT',:key FROM users WHERE id=:user
             RETURNING """ + " " + COLUMNS)
             .param("reference",reference).param("user",user).param("packageId",trip.get("id"))
             .param("destinationId",trip.get("destinationId")).param("name",review.packageName()).param("destination",review.destination())
+            .param("startingLocation",startingLocation)
             .param("imageUrl",trip.get("imageUrl")).param("imageAlt",trip.get("imageAlt")).param("coverId",trip.get("snapshotCoverId"))
             .param("terms",review.terms()).param("travellers",review.travellers()).param("price",review.price())
             .param("total",review.total()).param("key",input.idempotencyKey()).query().singleRow();
         history((UUID)saved.get("id"),user,null,"PENDING_PAYMENT",null);
         return withPayment(saved);
+    }
+
+    private static String selectStartingLocation(List<String> options, String requested) {
+        if (requested == null) return options.getFirst();
+        return options.stream().filter(option -> option.equalsIgnoreCase(requested.strip())).findFirst()
+            .orElseThrow(() -> new ApiFailure(HttpStatus.BAD_REQUEST,"STARTING_LOCATION_UNAVAILABLE",
+                "Choose an eligible starting location for this package."));
     }
 
     private Map<String,Object> withPayment(Map<String,Object> booking) {
