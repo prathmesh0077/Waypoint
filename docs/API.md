@@ -16,6 +16,8 @@ Booking reviews include the currently eligible locations. Send `startingLocation
 
 The shared login accepts both traveller and administrator credentials and returns the account role assigned by the server. The original admin login API remains available for existing callers and only accepts administrator accounts.
 
+Travellers can send `PATCH /auth/me/contact` with `contactNumber` to update their own profile. An empty string clears it. The payment-link endpoint uses the current profile number when Google Forms contact prefilling is configured.
+
 Search parameters include `q`, `destination` (slug), `travellers`, `minPrice`, `maxPrice`, `days`, `category`, `meals`, `accommodation`, `transportation`, `featured`, `sort` and a zero-based `page`. The response has `total`, `page` and up to 12 `items`.
 
 A review takes `slug` and `travellers`. A create request also includes the last reviewed per-person `expectedPrice` and a UUID `idempotencyKey`. The API uses the current database price and returns a conflict on a price change. Retry the same submission with its original key. Payment links may omit `url` if Forms has not been configured. Status updates accept `status`, `verified`, `transactionReference`, `notes` and `reason`. A confirmed booking can be cancelled only with a reason.

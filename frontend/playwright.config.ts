@@ -21,6 +21,7 @@ export default defineConfig({
         GOOGLE_FORM_ENTRY_PACKAGE_NAME: 'entry.102',
         GOOGLE_FORM_ENTRY_TRAVELLER_COUNT: 'entry.103',
         GOOGLE_FORM_ENTRY_TOTAL_AMOUNT: 'entry.104',
+        GOOGLE_FORM_ENTRY_CONTACT: 'entry.105',
       },
       url: `http://localhost:${apiPort}/actuator/health`,
       timeout: 60_000,

@@ -19,11 +19,13 @@ test('API enforces group size, ownership, authoritative pricing, idempotence and
 
   expect((await request.post('/api/bookings',{data})).status()).toBe(403)
   expect((await request.get('/api/admin/packages')).status()).toBe(401)
+  expect((await change(request,'PATCH','/auth/me/contact',{contactNumber:'1234567'})).status()).toBe(401)
   expect((await change(request,'POST','/bookings',data)).status()).toBe(401)
   const account = {email:`api-${Date.now()}@waypoint.test`,password:'Waypoint-API-test-26!'}
   expect((await change(request,'POST','/auth/register',{...account,displayName:'API traveller',role:'ADMIN'})).status()).toBe(400)
   expect((await change(request,'POST','/auth/register',{...account,displayName:'API traveller'})).status()).toBe(201)
   expect((await change(request,'POST','/auth/login',account)).ok()).toBeTruthy()
+  expect((await change(request,'PATCH','/auth/me/contact',{contactNumber:'not a number'})).status()).toBe(400)
   expect((await change(request,'POST','/bookings',{...data,travellers:1})).status()).toBe(400)
   expect((await change(request,'POST','/bookings',{...data,expectedPrice:1})).status()).toBe(409)
   expect((await change(request,'POST','/bookings',{...data,startingLocation:'Mumbai'})).status()).toBe(400)

@@ -24,6 +24,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,6 +36,7 @@ class AuthEndpoints {
     record Login(@NotBlank @Email @Size(max = 254) String email,
                  @NotBlank @Size(max = 72) String password) {}
     record Token(String token) {}
+    record Contact(@Size(max = 40) String contactNumber) {}
 
     private final Accounts accounts;
     private final AccountRepository repository;
@@ -81,6 +83,11 @@ class AuthEndpoints {
     AccountView me(@AuthenticationPrincipal AccountPrincipal principal) {
         return repository.findById(principal.id()).map(Account::view)
             .orElseThrow(() -> new ApiFailure(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "Sign in to continue."));
+    }
+
+    @PatchMapping("/api/auth/me/contact")
+    AccountView updateContact(@AuthenticationPrincipal AccountPrincipal principal, @Valid @RequestBody Contact input) {
+        return accounts.updateContact(principal.id(), input.contactNumber());
     }
 
     @PostMapping("/api/auth/logout")

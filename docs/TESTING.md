@@ -36,3 +36,7 @@ The two shared sign-in tests initially failed because the legacy admin page stil
 ### Starting locations
 
 The API regression first failed because package results omitted the new starting-location list. All six PostgreSQL-backed Playwright tests passed after the change. Coverage checks the Sangli default, rejection of an ineligible location, an admin adding and removing Miraj, and the saved choice surviving the package edit in both booking views.
+
+### Profile contact prefill
+
+The new payment-link test initially failed to compile because the builder did not accept a profile contact number. It now verifies that the number is encoded and that a missing number removes any example value. All eight backend tests and six browser tests passed. The browser test adds a number after booking, reloads the saved profile, and verifies the regenerated link using an intercepted form.

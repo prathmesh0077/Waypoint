@@ -69,6 +69,16 @@ test('traveller books, opens the form and sees admin confirmation', async ({ bro
   expect(Object.fromEntries(prefill)).toMatchObject({
     'entry.101': reference, 'entry.102': 'Ganpatipule Coastal Escape', 'entry.103': '2', 'entry.104': '4998.00',
   })
+  expect(prefill.has('entry.105')).toBe(false)
+  await page.getByRole('link',{name:'Add a contact number'}).click()
+  const contact = page.getByRole('textbox',{name:'Contact number (optional)'})
+  await contact.fill('+91 00000 00000')
+  await page.getByRole('button',{name:'Save contact number'}).click()
+  await expect(page.getByText('Contact number saved.')).toBeVisible()
+  await page.reload()
+  await expect(contact).toHaveValue('+910000000000')
+  await page.getByRole('link',{name:'Back to booking'}).click()
+  await expect(continueLink).toHaveAttribute('href',/entry\.105=%2B910000000000/)
   await page.context().route('https://docs.google.com/**',route => route.fulfill({ contentType:'text/html', body: '<main>Intercepted Google Forms responder</main>' }))
   const [payment] = await Promise.all([page.waitForEvent('popup'),continueLink.click()])
   await expect(payment.getByText('Intercepted Google Forms responder')).toBeVisible()

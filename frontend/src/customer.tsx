@@ -159,6 +159,9 @@ function PaymentPanel({ reference }: { reference: string }) {
     <span role="status">{copy}</span>
     <Load resource={link}>
       {link.data?.url ? <><p>{link.data.prefilled ? 'Check the prefilled booking reference in the form.' : 'Enter the booking reference in the payment form.'} Your booking stays pending until the payment has been verified.</p>
+        {link.data.contactPrefilled && <p className="meta">Your profile contact number will be included in the Google Form link.</p>}
+        {link.data.contactFieldConfigured && !link.data.contactPrefilled &&
+          <p className="meta"><Link to="/account" state={{ returnReference: reference }}>Add a contact number</Link> to prefill the Contact field.</p>}
         <a className="filled-link" href={link.data.url} target="_blank" rel="noopener noreferrer">Continue to payment <Icon name="open_in_new" /><span className="sr-only">(opens in a new tab)</span></a></>
         : link.data && <p>Online payment has not been configured. Keep your reference and check this booking again later.</p>}
     </Load>
@@ -183,10 +186,43 @@ export function BookingDetail() {
 }
 
 export function AccountPage() {
-  const { account } = useSession()
+  const { account, setAccount } = useSession()
+  const [contact, setContact] = useState(account?.contactNumber ?? '')
+  const [error, setError] = useState<string>()
+  const [saved, setSaved] = useState(false)
+  const [pending, setPending] = useState(false)
+  const reference: unknown = useLocation().state?.returnReference
+  const returnPath = typeof reference === 'string' && /^WP-[A-F0-9]+$/.test(reference)
+    ? '/bookings/' + reference : '/bookings'
+
+  async function saveContact(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    setPending(true); setSaved(false); setError(undefined)
+    try {
+      const updated = await api<Account>('/auth/me/contact',json('PATCH',{contactNumber:contact}))
+      setAccount(updated)
+      setContact(updated.contactNumber ?? '')
+      setSaved(true)
+    } catch (reason) { setError((reason as Error).message) }
+    finally { setPending(false) }
+  }
+
   return <div className="container section page"><div className="narrow">
     <h1>Your account</h1>
     <dl className="facts"><div><dt>Name</dt><dd>{account?.displayName}</dd></div><div><dt>Email</dt><dd>{account?.email}</dd></div></dl>
-    <ButtonLink to="/bookings" variant="outlined">View my bookings</ButtonLink>
+    <form className="form-stack" onSubmit={saveContact}>
+      <label>Contact number (optional)<input name="contactNumber" type="tel" autoComplete="tel" value={contact}
+        maxLength={40} aria-describedby="contact-help" onChange={(event) => {
+          setContact(event.target.value); setSaved(false); setError(undefined)
+        }} disabled={pending} /></label>
+      <p id="contact-help" className="meta">Used to prefill the Contact field when you open the Google payment form. Leave it blank to remove it.</p>
+      <ErrorNotice message={error} />
+      {saved && <p role="status">Contact number saved.</p>}
+      <div className="actions">
+        <Button type="submit" disabled={pending}>{pending ? 'Saving…' : 'Save contact number'}</Button>
+        <ButtonLink to={returnPath} variant="outlined">{returnPath === '/bookings' ? 'View my bookings' : 'Back to booking'}</ButtonLink>
+      </div>
+    </form>
   </div></div>
 }

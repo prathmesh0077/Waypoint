@@ -38,7 +38,25 @@ class Accounts {
         if (repository.insert(id, email, name, encoder.encode(input.password()), "USER") == 0) {
             throw new ApiFailure(HttpStatus.CONFLICT, "EMAIL_IN_USE", "This email is already registered.");
         }
-        return new AccountView(id, name, email, Account.Role.USER);
+        return new AccountView(id, name, email, Account.Role.USER, null);
+    }
+
+    @Transactional
+    AccountView updateContact(UUID accountId, String input) {
+        var account = repository.findById(accountId)
+            .orElseThrow(() -> new ApiFailure(HttpStatus.UNAUTHORIZED,"AUTH_REQUIRED","Sign in to continue."));
+        account.contactNumber = normalizeContact(input);
+        return account.view();
+    }
+
+    private static String normalizeContact(String input) {
+        if (input == null || input.isBlank()) return null;
+        String value = input.strip();
+        String digits = value.replaceAll("[^0-9]","");
+        if (!value.matches("\\+?[0-9() .-]+") || digits.length() < 7 || digits.length() > 15) {
+            throw new ApiFailure(HttpStatus.BAD_REQUEST,"INVALID_CONTACT","Enter a contact number with 7 to 15 digits.");
+        }
+        return value.startsWith("+") ? "+" + digits : digits;
     }
 
     @Transactional

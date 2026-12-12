@@ -60,7 +60,7 @@ class Bookings {
         db.sql("SELECT id FROM users WHERE id=:user FOR UPDATE").param("user",user).query(UUID.class).single();
         var existing = db.sql("SELECT " + COLUMNS + " FROM bookings WHERE user_id=:user AND idempotency_key=:key")
             .param("user",user).param("key",input.idempotencyKey()).query(new org.springframework.jdbc.core.ColumnMapRowMapper()).optional();
-        if (existing.isPresent()) return withPayment(existing.get());
+        if (existing.isPresent()) return withPayment(user,existing.get());
 
         var trip = catalogue.packageBySlug(input.slug(),true);
         var review = review(trip,input.travellers());
@@ -82,7 +82,7 @@ class Bookings {
             .param("terms",review.terms()).param("travellers",review.travellers()).param("price",review.price())
             .param("total",review.total()).param("key",input.idempotencyKey()).query().singleRow();
         history((UUID)saved.get("id"),user,null,"PENDING_PAYMENT",null);
-        return withPayment(saved);
+        return withPayment(user,saved);
     }
 
     private static String selectStartingLocation(List<String> options, String requested) {
@@ -92,9 +92,9 @@ class Bookings {
                 "Choose an eligible starting location for this package."));
     }
 
-    private Map<String,Object> withPayment(Map<String,Object> booking) {
+    private Map<String,Object> withPayment(UUID user, Map<String,Object> booking) {
         var response = new LinkedHashMap<String,Object>(booking);
-        if ("PENDING_PAYMENT".equals(booking.get("status"))) response.put("payment",payment.forBooking(booking));
+        if ("PENDING_PAYMENT".equals(booking.get("status"))) response.put("payment",paymentLink(user,booking));
         return response;
     }
 
@@ -113,7 +113,13 @@ class Bookings {
         if (!"PENDING_PAYMENT".equals(booking.get("status"))) {
             throw new ApiFailure(HttpStatus.CONFLICT,"PAYMENT_CLOSED","This booking is no longer awaiting payment.");
         }
-        return payment.forBooking(booking);
+        return paymentLink(user,booking);
+    }
+
+    private Map<String,Object> paymentLink(UUID user, Map<String,Object> booking) {
+        String contact = db.sql("SELECT contact_number FROM users WHERE id=:user")
+            .param("user",user).query(String.class).optional().orElse(null);
+        return payment.forBooking(booking,contact);
     }
 
     List<Map<String,Object>> adminList(String q, String status, UUID packageId, UUID destinationId, boolean oldest) {

@@ -18,6 +18,7 @@ class Account {
     @Id UUID id;
     @Column(nullable = false) String email;
     @Column(nullable = false) String displayName;
+    @Column(length = 16) String contactNumber;
     @Column(nullable = false) String passwordHash;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false) Role role;
@@ -26,6 +27,6 @@ class Account {
     protected Account() {}
 
     AccountView view() {
-        return new AccountView(id, displayName, email, role);
+        return new AccountView(id, displayName, email, role, contactNumber);
     }
 }

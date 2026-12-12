@@ -1,4 +1,4 @@
-export type Account = { id: string; displayName: string; email: string; role: 'USER' | 'ADMIN' }
+export type Account = { id: string; displayName: string; email: string; role: 'USER' | 'ADMIN'; contactNumber?: string }
 export type Photo = { url: string; alt: string }
 export type Destination = {
   id: string; name: string; slug: string; region: string; summary: string; description?: string
@@ -14,7 +14,9 @@ export type Trip = {
 }
 export type Results = { items: Trip[]; total: number; page: number }
 export type Status = 'PENDING_PAYMENT' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED'
-export type Payment = { reference: string; url?: string; prefilled: boolean }
+export type Payment = {
+  reference: string; url?: string; prefilled: boolean; contactFieldConfigured: boolean; contactPrefilled: boolean
+}
 export type Booking = {
   reference: string; packageName: string; destination: string; travellers: number; price: number; total: number
   startingLocation?: string
