@@ -1,0 +1,2 @@
+# ADR 0005 — Booking price snapshots
+Accepted. Save the package and destination names, displayed terms and image, and the server-calculated INR unit price and total when the traveller books. PostgreSQL stores monetary values as NUMERIC. A live package reference alone would allow future edits to change the payment record. Retain the foreign key for administration and preserve booking facts independently. Revisit if partial payments or adjustments enter scope.
