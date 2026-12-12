@@ -4,12 +4,16 @@ import { Button, ButtonLink, Icon } from './ui/material'
 import { Load, PhotoImage, useResource } from './shared'
 import { defaultStartingLocation, duration, money, reviewPath, travellersFrom, type Destination, type Results, type Trip } from './model'
 
-export function TravellerPicker({ value, change }: { value: number; change: (n: number) => void }) {
-  return <div className="traveller-picker" role="group" aria-label="Travellers">
+export function TravellerPicker({ value, change, capsules = false }: {
+  value: number; change: (n: number) => void; capsules?: boolean
+}) {
+  return <div className={capsules ? 'traveller-picker traveller-picker-capsules' : 'traveller-picker'} role="group" aria-label="Travellers">
     <span>Travellers</span>
-    <Button variant="icon" aria-label="Remove traveller" disabled={value <= 1} onClick={() => change(value - 1)}><Icon name="remove" /></Button>
-    <output aria-live="polite">{value}</output>
-    <Button variant="icon" aria-label="Add traveller" disabled={value === 2147483647} onClick={() => change(value + 1)}><Icon name="add" /></Button>
+    <span className="traveller-stepper">
+      <Button variant="icon" aria-label="Remove traveller" disabled={value <= 1} onClick={() => change(value - 1)}><Icon name="remove" /></Button>
+      <output aria-live="polite">{value}</output>
+      <Button variant="icon" aria-label="Add traveller" disabled={value === 2147483647} onClick={() => change(value + 1)}><Icon name="add" /></Button>
+    </span>
   </div>
 }
 

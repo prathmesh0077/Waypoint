@@ -172,6 +172,21 @@ md-linear-progress { margin-block-start: var(--wp-space-4); }
 .suggestions span { color: var(--md-sys-color-on-surface-variant); }
 .suggestions li[aria-selected=true] span { color: inherit; }
 .traveller-picker { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--wp-space-2); }
+.traveller-stepper { display: contents; }
+.traveller-picker-capsules { justify-content: flex-start; column-gap: var(--wp-space-4); }
+.traveller-picker-capsules .traveller-stepper { display: inline-flex; align-items: center; gap: var(--wp-space-2); }
+.traveller-picker-capsules md-icon-button {
+  --md-icon-button-state-layer-width: max(3rem, 56px);
+  --md-icon-button-state-layer-height: 3rem;
+  --md-icon-button-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-icon-button-hover-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-icon-button-pressed-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-icon-button-focus-icon-color: var(--md-sys-color-on-secondary-container);
+  min-inline-size: var(--md-icon-button-state-layer-width);
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-secondary-container);
+}
+.traveller-picker-capsules md-icon-button[disabled] { background: var(--md-sys-color-surface-container-high); }
 .traveller-picker output, .price, .facts dd, .metrics dd, td { font-variant-numeric: tabular-nums; }
 .traveller-picker output { min-inline-size: 2ch; text-align: center; }
 .search-panel .traveller-picker { min-block-size: var(--search-control-height); }

@@ -52,12 +52,23 @@ test('traveller books, opens the form and sees admin confirmation', async ({ bro
   await page.getByRole('button',{name:'Create account'}).click()
   await expect(page.getByRole('heading',{name:'Review your booking'})).toBeVisible()
   await expect(page.getByText('₹4,998',{exact:true})).toBeVisible()
+  const travellers = page.getByRole('group',{name:'Travellers'})
+  const plus = travellers.getByRole('button',{name:'Add traveller'})
+  const minus = travellers.getByRole('button',{name:'Remove traveller'})
+  await plus.click()
+  await expect(page.getByText('₹7,497',{exact:true})).toBeVisible()
+  await minus.click()
+  await expect(page.getByText('₹4,998',{exact:true})).toBeVisible()
   await screenshot(page,'review')
   await page.getByRole('button',{name:'Save booking and continue'}).click()
   await expect(page.getByText('Awaiting payment verification',{exact:true})).toBeVisible()
   const reference = page.url().split('/').at(-1)!
   const continueLink = page.getByRole('link',{name:/Continue to payment/})
   await expect(continueLink).toHaveAttribute('href',new RegExp(`entry\\.101=${reference}`))
+  const prefill = new URL((await continueLink.getAttribute('href'))!).searchParams
+  expect(Object.fromEntries(prefill)).toMatchObject({
+    'entry.101': reference, 'entry.102': 'Ganpatipule Coastal Escape', 'entry.103': '2', 'entry.104': '4998.00',
+  })
   await page.context().route('https://docs.google.com/**',route => route.fulfill({ contentType:'text/html', body: '<main>Intercepted Google Forms responder</main>' }))
   const [payment] = await Promise.all([page.waitForEvent('popup'),continueLink.click()])
   await expect(payment.getByText('Intercepted Google Forms responder')).toBeVisible()

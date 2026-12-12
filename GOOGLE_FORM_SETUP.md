@@ -16,6 +16,8 @@ GOOGLE_FORM_ENTRY_TRAVELLER_COUNT=entry.103
 GOOGLE_FORM_ENTRY_TOTAL_AMOUNT=entry.104
 ```
 
+The `entry.101` through `entry.104` values above are examples. If the correct form opens with blank fields, check each ID against a fresh prefilled link from that form. Use distinct sample answers for the four questions so you can match each query key to the right field.
+
 The `entry.*` values are optional. With only the URL, travellers copy the booking reference manually. With no form URL, they can still save and retrieve pending bookings. A shorter `forms.gle` link can be used without prefill.
 
 8. Create a demonstration booking and check that Continue to payment opens the correct responder form with the intended values. Check that the booking stays pending.

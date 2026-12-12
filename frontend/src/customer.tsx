@@ -87,7 +87,7 @@ export function ReviewBooking() {
   return <div className="container section page"><div className="narrow">
     <Link to={slug ? '/packages/' + slug + '?' + backParams : '/packages'}>Back to package</Link>
     <h1>Review your booking</h1>
-    <TravellerPicker value={count} change={(value) => {
+    <TravellerPicker capsules value={count} change={(value) => {
       if (pending) return
       key.current = null; setCount(value); setError(undefined)
     }} />
