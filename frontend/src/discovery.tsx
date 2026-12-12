@@ -77,7 +77,7 @@ export function TripCard({ trip, count }: { trip: Trip; count?: number }) {
       <h3>{trip.name}</h3>
       <p>{trip.summary}</p>
       {trip.inclusions[0] && <p className="meta">Includes {trip.inclusions[0][0].toLowerCase() + trip.inclusions[0].slice(1)}</p>}
-      <p className="meta"><Icon name="group" />Minimum {trip.minimum} travellers</p>
+      <p className="meta trip-group-size"><Icon name="group" size={18} /><span>Minimum {trip.minimum} travellers</span></p>
       <p className="price"><strong>{money(trip.price)}</strong> <span>per person</span>
         {count !== undefined && eligible && <span className="group-total">{money(trip.price * count)} total</span>}
       </p>
@@ -124,7 +124,6 @@ export function Home() {
     <section className="container hero" aria-labelledby="hero-title">
       <div className="hero-intro">
         <h1 id="hero-title">Somewhere worth going.</h1>
-        <p>From the Konkan coast to the Western Ghats, find a Maharashtra getaway for your group.</p>
       </div>
       <PhotoImage src="/images/amba-ghat.webp" alt="Sunlit green hills at Amba Ghat in the Western Ghats" eager className="hero-image" sizes="(max-width: 1440px) 100vw, 1440px" />
       <div className="hero-search"><SearchForm submit={(value, destination, travellers) => {
