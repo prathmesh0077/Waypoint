@@ -54,7 +54,9 @@ function Shell() {
         {account ? <details className="account-menu"><summary aria-label="Account menu"><Icon name="account_circle" size={24} /></summary>
           <div className="account-popover">
             <strong>{account.displayName}</strong>
+            <hr aria-hidden="true" />
             {account.role === 'USER' ? <ButtonLink to="/account">Your account</ButtonLink> : <ButtonLink to="/admin">Administration</ButtonLink>}
+            <hr aria-hidden="true" />
             <Button variant="text" onClick={signOut}>Sign out</Button>
           </div>
         </details> : !admin && <ButtonLink to="/login">Sign in</ButtonLink>}
